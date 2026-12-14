@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>PinBall</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  body {
+    background: #0f0f1a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: Arial, sans-serif;
+    color: white;
+    flex-direction: column;
+    gap: 15px;
+  }
+  canvas {
+    background: #1a1a2e;
+    border: 3px solid #4cc9f0;
+    border-radius: 8px;
+    box-shadow: 0 0 20px rgba(76, 201, 240, 0.3);
+    display: none;
+  }
+  .info {
+    font-size: 14px;
+    opacity: 0.8;
+    display: none;
+  }
+  .score {
+    font-size: 20px;
+    color: #4cc9f0;
+    display: none;
+  }
+
+  /* ===== ANA MENÜ ===== */
+  #menu {
+    text-align: center;
+    background: #1a1a2e;
+    padding: 40px 60px;
+    border-radius: 16px;
+    border: 3px solid #4cc9f0;
+    box-shadow: 0 0 30px rgba(76, 201, 240, 0.25);
+  }
+  #menu h1 {
+    font-size: 42px;
+    margin-bottom: 10px;
+    color: #4cc9f0;
+  }
+  #menu p {
+    margin-bottom: 25px;
+    opacity: 0.8;
+    font-size: 15px;
+  }
+  .btn {
+    background: #4cc9f0;
+    color: #0f0f1a;
+    border: none;
+    padding: 12px 36px;
+    font-size: 17px;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 0.2s;
+    margin: 6px;
+  }
+  .btn:hover {
+    background: #3ab0d6;
+    transform: scale(1.05);
+  }
+  .btn.seviye {
+    background: #7209b7;
+    color: white;
+  }
+  .btn.seviye:hover {
+    background: #5a0791;
+  }
+  #levelButtons {
+    display: none;
+    margin-top: 15px;
+  }
+  .level-btn {
+    background: #3a3a5a;
+    color: white;
+    border: 2px solid #4cc9f0;
+    padding: 10px 22px;
+    font-size: 15px;
+    border-radius: 8px;
+    cursor: pointer;
+    margin: 5px;
+    transition: 0.2s;
+  }
+  .level-btn:hover {
+    background: #4cc9f0;
+    color: #0f0f1a;
+  }
+  .level-btn.active {
+    background: #4cc9f0;
+    color: #0f0f1a;
+  }
+
+  /* ===== GAME OVER BUTONLARI ===== */
+  #gameOverButtons {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    z-index: 10;
+  }
+  #gameOverButtons .btn {
+    display: block;
+    width: 180px;
+    margin: 10px auto;
+  }
+  #gameOverButtons .btn.menu {
+    background: #7209b7;
+    color: white;
+  }
+  #gameOverButtons .btn.menu:hover {
+    background: #5a0791;
+  }
+</style>
+</head>
+<body>
+
+<!-- ANA MENÜ -->
+<div id="menu">
+  <h1>PinBall</h1>
+  <p>Top yere değmesin!</p>
+  
+  <button class="btn" id="startBtn">Başla</button>
+  <br>
+  <button class="btn seviye" id="levelBtn">Seviye</button>
+
+  <div id="levelButtons">
+    <button class="level-btn" data-level="easy">Kolay</button>
+    <button class="level-btn active" data-level="medium">Orta</button>
+    <button class="level-btn" data-level="hard">Zor</button>
+  </div>
+</div>
+
+<!-- OYUN KISMI -->
+<div class="score">Skor: <span id="score">0</span></div>
+<canvas id="game" width="600" height="400"></canvas>
+<div class="info">A / ←  sola &nbsp;&nbsp;|&nbsp;&nbsp; D / →  sağa &nbsp;&nbsp;|&nbsp;&nbsp; Top yere değmesin!</div>
+
+<!-- GAME OVER BUTONLARI -->
+<div id="gameOverButtons">
+  <button class="btn" id="retryBtn">Tekrar</button>
+  <button class="btn menu" id="menuBtn">Ana Menü</button>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+const menu = document.getElementById("menu");
+const startBtn = document.getElementById("startBtn");
+const levelBtn = document.getElementById("levelBtn");
+const levelButtons = document.getElementById("levelButtons");
+const gameOverButtons = document.getElementById("gameOverButtons");
+const retryBtn = document.getElementById("retryBtn");
+const menuBtn = document.getElementById("menuBtn");
+
+// === Seviye Ayarları ===
+const levels = {
+  easy:   { ballSpeed: 3.5, paddleWidth: 130, paddleSpeed: 8 },
+  medium: { ballSpeed: 5,   paddleWidth: 100, paddleSpeed: 7 },
+  hard:   { ballSpeed: 7,   paddleWidth: 70,  paddleSpeed: 6 }
+};
+
+let currentLevel = "medium";
+let paddleWidth = levels.medium.paddleWidth;
+let paddleSpeed = levels.medium.paddleSpeed;
+let ballSpeed = levels.medium.ballSpeed;
+
+const paddleHeight = 12;
+const ballRadius = 10;
+
+let paddleX = (canvas.width - paddleWidth) / 2;
+let ballX = canvas.width / 2;
+let ballY = canvas.height / 2;
+let ballDX = ballSpeed;
+let ballDY = -ballSpeed;
+let score = 0;
+let gameOver = false;
+let gameStarted = false;
+
+const keys = {};
+
+document.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+});
+document.addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+// Seviye butonunu aç/kapat
+levelBtn.addEventListener("click", () => {
+  levelButtons.style.display = levelButtons.style.display === "none" ? "block" : "none";
+});
+
+// Seviye seçimi
+document.querySelectorAll(".level-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".level-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentLevel = btn.dataset.level;
+
+    paddleWidth = levels[currentLevel].paddleWidth;
+    paddleSpeed = levels[currentLevel].paddleSpeed;
+    ballSpeed = levels[currentLevel].ballSpeed;
+  });
+});
+
+// Başla butonu
+startBtn.addEventListener("click", () => {
+  menu.style.display = "none";
+  canvas.style.display = "block";
+  document.querySelector(".score").style.display = "block";
+  document.querySelector(".info").style.display = "block";
+  gameOverButtons.style.display = "none";
+  gameStarted = true;
+  resetGame();
+});
+
+// Tekrar butonu
+retryBtn.addEventListener("click", () => {
+  gameOverButtons.style.display = "none";
+  resetGame();
+});
+
+// Ana Menü butonu
+menuBtn.addEventListener("click", () => {
+  gameOverButtons.style.display = "none";
+  canvas.style.display = "none";
+  document.querySelector(".score").style.display = "none";
+  document.querySelector(".info").style.display = "none";
+  menu.style.display = "block";
+  gameStarted = false;
+  gameOver = false;
+});
+
+function drawPaddle() {
+  ctx.fillStyle = "#4cc9f0";
+  ctx.fillRect(paddleX, canvas.height - paddleHeight - 10, paddleWidth, paddleHeight);
+  ctx.fillStyle = "rgba(76, 201, 240, 0.3)";
+  ctx.fillRect(paddleX, canvas.height - paddleHeight - 6, paddleWidth, 4);
+}
+
+function drawBall() {
+  ctx.beginPath();
+  ctx.arc(ballX, ballY, ballRadius, 0, Math.PI * 2);
+  ctx.fillStyle = "#f72585";
+  ctx.fill();
+  ctx.closePath();
+}
+
+function draw() {
+  if (!gameStarted) return;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawPaddle();
+  drawBall();
+
+  if (gameOver) {
+    ctx.fillStyle = "rgba(0,0,0,0.65)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fff";
+    ctx.font = "28px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("Yere Değdi!", canvas.width / 2, canvas.height / 2 - 50);
+  }
+}
+
+function update() {
+  if (!gameStarted || gameOver) return;
+
+  if (keys["a"] || keys["arrowleft"]) {
+    paddleX -= paddleSpeed;
+  }
+  if (keys["d"] || keys["arrowright"]) {
+    paddleX += paddleSpeed;
+  }
+
+  if (paddleX < 0) paddleX = 0;
+  if (paddleX + paddleWidth > canvas.width) paddleX = canvas.width - paddleWidth;
+
+  ballX += ballDX;
+  ballY += ballDY;
+
+  if (ballX + ballRadius > canvas.width || ballX - ballRadius < 0) {
+    ballDX = -ballDX;
+  }
+
+  if (ballY - ballRadius < 0) {
+    ballDY = -ballDY;
+  }
+
+  const paddleTop = canvas.height - paddleHeight - 10;
+  if (
+    ballY + ballRadius >= paddleTop &&
+    ballY + ballRadius <= paddleTop + paddleHeight + 5 &&
+    ballX > paddleX &&
+    ballX < paddleX + paddleWidth &&
+    ballDY > 0
+  ) {
+    ballDY = -ballDY;
+
+    const hitPos = (ballX - (paddleX + paddleWidth / 2)) / (paddleWidth / 2);
+    ballDX = ballSpeed * hitPos * 1.2;
+
+    const currentSpeed = Math.sqrt(ballDX * ballDX + ballDY * ballDY);
+    ballDX = (ballDX / currentSpeed) * ballSpeed;
+    ballDY = (ballDY / currentSpeed) * ballSpeed;
+
+    score++;
+    scoreEl.textContent = score;
+  }
+
+  if (ballY + ballRadius > canvas.height) {
+    gameOver = true;
+    gameOverButtons.style.display = "block";
+  }
+}
+
+function resetGame() {
+  ballX = canvas.width / 2;
+  ballY = canvas.height / 2;
+  ballDX = (Math.random() > 0.5 ? 1 : -1) * ballSpeed;
+  ballDY = -ballSpeed;
+  paddleX = (canvas.width - paddleWidth) / 2;
+  score = 0;
+  scoreEl.textContent = score;
+  gameOver = false;
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
